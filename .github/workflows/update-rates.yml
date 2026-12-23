@@ -1,0 +1,30 @@
+name: 기준금리·전세가율 갱신
+on:
+  schedule:
+    - cron: "41 8 * * *" # 매일 17:41 (한국시간)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: update-rates
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - id: fetch
+        continue-on-error: true
+        run: python3 scripts/fetch_rates.py
+        env:
+          ECOS_KEY: ${{ secrets.ECOS_KEY }}
+          RONE_KEY: ${{ secrets.RONE_KEY }}
+      - name: 바뀐 값 저장
+        run: |
+          git diff --quiet data/rates.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "기준금리·전세가율 갱신" data/rates.json
+          git push
+      - name: 수집 실패 알림
+        if: steps.fetch.outcome == 'failure'
+        run: exit 1

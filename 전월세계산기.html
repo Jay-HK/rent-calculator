@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>전월세 전환 계산기</title>
+<meta name="claude:search" content="주택과 상가의 전월세 전환 금액을 계산하는 한국어 계산기. 월세→전세·매매, 전세→월세, 월세→월세 세 경우 중 하나를 드롭박스로 고르고 필요한 금액만 만원 단위로 넣으면 변경 금액이 나온다. 기준금리와 지역별 아파트 전세가율을 함께 보여 주며 직접 바꿀 수도 있다. 전월세 전환율 계산기, rent conversion calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f3f3f3);--sub:light-dark(#595959,#adadad);--line:light-dark(#d4d4d4,#3a3a3a);--field:light-dark(#f4f4f4,#1d1d1d);--red:light-dark(#d1002a,#ff6b80);--top:light-dark(#d1002a,#8f0a24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip;word-break:keep-all}
+.w{max-width:560px;margin:auto;padding-inline:16px}
+header{background:var(--top);color:#fff}
+header .w{padding-block:14px}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:4px;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+select{width:100%;height:48px;padding:0 10px;border:1px solid var(--ink);border-radius:4px;background:var(--bg);font-size:17px;font-weight:700}
+label{display:grid;grid-template-columns:7em 1fr;align-items:center;gap:8px;margin-bottom:10px}
+#pick{padding-top:20px}
+#in{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.f{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:4px;padding-right:10px}
+.f:focus-within{border-color:var(--ink)}
+.f input{width:100%;height:48px;border:0;background:none;text-align:right;padding:0 6px 0 10px;font-size:19px;font-weight:700;outline-offset:0}
+.f i{font-style:normal;color:var(--sub);font-size:14px;white-space:nowrap}
+#res{border-top:4px solid var(--ink);margin-top:18px;padding-top:14px}
+#res p{margin:0 0 12px;color:var(--sub);font-size:15px}
+#res strong{display:block;color:var(--ink);font-size:24px;line-height:1.25}
+#res .k strong{color:var(--red);font-size:clamp(28px,8vw,36px)}
+#res .e{color:var(--red)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:16px}
+#msg,#why{font-size:14px;color:var(--sub)}
+details{border-top:1px solid var(--line);padding-block:4px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+summary::before{content:"+";width:1.2em}details[open] summary::before{content:"−"}
+.n{font-size:14px;color:var(--sub);padding-left:20px}.n li{margin-bottom:6px}
+@media print{.bar,details{display:none}}
+</style></head><body>
+<header><div class="w"><h1>전월세 전환 계산기</h1></div></header>
+<main class="w">
+<div id="pick">
+<label for="kind">건물 종류<select id="kind"><option value="house">주택</option><option value="shop">상가</option></select></label>
+<label for="case">전환 경우<select id="case"></select></label></div>
+<div id="in"></div>
+<div id="res" aria-live="polite"></div>
+<div class="bar"><button id="copy">결과 복사</button><button id="clear">지우기</button><span id="msg" role="status"></span></div>
+<details id="set"><summary><span id="cap"></span></summary>
+<p id="why"></p><div id="rates"></div>
+<div class="bar"><button id="auto">자동값으로 되돌리기</button></div>
+<ul class="n"><li>주택 전환율: 1호 비율(연 10%)과 기준금리 + 2호 이율(2%) 중 낮은 값. 주택임대차보호법 제7조의2, 시행령 제9조.</li>
+<li>상가 전환율: 1호 비율(연 12%)과 기준금리 × 2호 배수(4.5) 중 낮은 값. 상가건물 임대차보호법 제12조, 시행령 제5조.</li>
+<li>환산보증금 = 보증금 + 월세 × 12 ÷ 전환율. 주택 환산매매가 = 환산보증금 ÷ 전세가율.</li>
+<li>환산월세 = (환산보증금 − 새 보증금) × 전환율 ÷ 12.</li>
+<li>월세→전세 전환율은 명문 규정이 없어 전세→월세 규정을 준용했습니다. </li>
+<li>전세가율은 한국부동산원의 아파트 매매가격 대비 전세가격(월간)입니다. 빌라나 단독주택은 다를 수 있습니다. 환산매매가는 추정치이며 시세나 감정가가 아닙니다.</li>
+<li>환산보증금이 지역별 기준을 넘는 상가에는 이 전환율 상한이 적용되지 않을 수 있습니다. 계약 전에 법령 원문을 확인하세요.</li>
+<li>기준금리 변경 당일에는 자동값이 늦게 반영될 수 있습니다. 계산 전에 한국은행 발표값을 확인하세요.</li></ul></details>
+</main>
+<script>
+{
+// ── 계산부: 화면과 무관한 순수 함수 (안드로이드 앱에서도 그대로 사용). 금액 단위: 원 ──
+const Calc={
+  rate:(k,r)=>k==='house'?Math.min(r.h1,r.base+r.h2)/100:Math.min(r.s1,r.base*r.s2)/100,
+  toJeonse:(dep,rent,rate)=>dep+rent*12/rate,
+  toPrice:(jeonse,ratio)=>jeonse/(ratio/100),
+  toRent:(jeonse,dep,rate)=>(jeonse-dep)*rate/12
+};
+window.Calc=Calc;
+// 자동 갱신 자료. 접속하지 못하면 마지막으로 받은 값이나 아래 내장값을 쓴다.
+const DATA_URL='https://raw.githubusercontent.com/Jay-HK/rent-calculator/main/data/rates.json';
+let D={base:{rate:3.25,since:'2026-11-26',asof:'2026-12-21'},jeonse:{month:'2026-11',ratio:{'전국':69.33,'서울':52.61}}},net=DATA_URL?'확인 중':'내장값';
+const FIX={h1:10,h2:2,s1:12,s2:4.5},KEY='jw-calc-1',DKEY='jw-data-1',OWN='직접 입력';
+const okData=d=>d?.base?.rate>0&&d.base.rate<20&&d?.jeonse?.ratio?.['전국']>0&&Object.values(d.jeonse.ratio).every(x=>x>10&&x<120);
+const CARDS=[
+ {t:'월세 → 전세·매매',ts:'월세 → 전세',f:[['a1','기존 보증금'],['a2','기존 월세']]},
+ {t:'전세 → 월세',f:[['b1','기존 전세금'],['b2','새 보증금']]},
+ {t:'월세 → 월세',f:[['c1','기존 보증금'],['c2','기존 월세'],['c3','새 보증금']]}];
+const title=i=>S.k==='shop'&&CARDS[i].ts||CARDS[i].t;
+const RF={house:[['h1','1호 비율','%'],['h2','2호 이율','%']],shop:[['s1','1호 비율','%'],['s2','2호 배수','배']]};
+const EX={house:{a1:'5000',a2:'100',b1:'30000',b2:'5000',c1:'5000',c2:'100',c3:'10000'},shop:{a1:'5000',a2:'300',b1:'30000',b2:'5000',c1:'5000',c2:'300',c3:'10000'}};
+const $=i=>document.getElementById(i);
+let S={k:'house',c:0,v:structuredClone(EX),r:{...FIX,base:D.base.rate},auto:true,reg:'전국',own:'',ex:true};
+const load=o=>{if(!o||!o.v||!o.r)return;
+  S={...S,...o,v:{house:{...o.v.house},shop:{...o.v.shop}},r:{...S.r,...o.r},auto:o.auto!==false};S.c=CARDS[S.c]?+S.c:0};
+const sync=()=>{if(S.auto)S.r.base=D.base.rate;if(S.reg!==OWN&&!(S.reg in D.jeonse.ratio))S.reg='전국'};
+try{load(JSON.parse(localStorage.getItem(KEY)));const d=JSON.parse(localStorage.getItem(DKEY));if(okData(d)&&d.base.asof>=D.base.asof)D=d}catch(e){}
+const num=s=>parseFloat(String(s??'').replace(/,/g,''))||0;
+const comma=s=>{const [i,d]=String(s??'').replace(/[^\d.]/g,'').split('.');return i.replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+$)/g,',')+(d!==undefined?'.'+d.slice(0,4):'')};
+const won=x=>{x=Math.round(x);const n=x<0;x=Math.abs(x);if(!x)return '0원';
+  const e=Math.floor(x/1e8),m=Math.floor(x%1e8/1e4),w=x%1e4,p=[];
+  if(e)p.push(e.toLocaleString()+'억');if(m)p.push(m.toLocaleString()+'만');if(w)p.push(w.toLocaleString());
+  return (n?'−':'')+p.join(' ')+'원'};
+const diff=(n,x)=>n+' '+(Math.round(x)?won(Math.abs(x))+(x>0?' 증가':' 감소'):'변동 없음');
+const pct=x=>+(x*100).toFixed(4)+'%';
+const out=()=>{
+  const v=S.v[S.k],g=i=>num(v[i])*1e4,rate=Calc.rate(S.k,S.r),ratio=S.reg===OWN?num(S.own):D.jeonse.ratio[S.reg];
+  if(!(rate>0))return {rate,rows:CARDS.map(()=>({e:'기준금리는 0보다 커야 합니다.'}))};
+  const none={e:'금액을 입력하세요.'},j=Calc.toJeonse(g('a1'),g('a2'),rate),cj=Calc.toJeonse(g('c1'),g('c2'),rate);
+  return {rate,rows:[
+   j?{m:[['환산보증금 (전세)',j],...(S.k==='house'&&ratio>0?[['환산매매가 ('+(S.reg===OWN?'':S.reg+' ')+'전세가율 '+ratio+'%)',Calc.toPrice(j,ratio)]]:[])],d:diff('보증금',j-g('a1'))}:none,
+   !g('b1')?none:g('b2')>g('b1')?{e:'새 보증금이 기존 전세금보다 큽니다.'}:{m:[['환산월세',Calc.toRent(g('b1'),g('b2'),rate)]],d:diff('보증금',g('b2')-g('b1'))},
+   !cj?none:g('c3')>cj?{e:'새 보증금이 전세 환산액 '+won(cj)+'보다 큽니다.'}:{m:[['환산월세',Calc.toRent(cj,g('c3'),rate)]],d:diff('보증금',g('c3')-g('c1'))+', '+diff('월세',Calc.toRent(cj,g('c3'),rate)-g('c2'))}]}};
+const show=()=>{
+  const o=out(),h=S.k==='house',r=S.r;
+  $('cap').textContent=`${h?'주택':'상가'} 전환율 ${pct(o.rate)} (기준금리 ${r.base}%) 바꾸기`;
+  $('why').textContent=(h?`연 ${r.h1}%와 기준금리 ${r.base}% + ${r.h2}% 중 낮은 값`:`연 ${r.s1}%와 기준금리 ${r.base}% × ${r.s2} 중 낮은 값`)+'. '+(S.auto?`기준금리는 한국은행 ${D.base.asof} 자료${D.base.since?`(${D.base.since}부터 적용)`:''}`:'기준금리는 직접 입력한 값')+`, 전세가율은 한국부동산원 ${D.jeonse.month} 자료. 자동 갱신: ${net}.`;
+  const x=o.rows[S.c];
+  $('res').innerHTML=x.e?`<p class="e">${x.e}</p>`:x.m.map((m,n)=>`<p class="${n?'':'k'}">${m[0]}<strong>${won(m[1])}</strong></p>`).join('')+`<p>${x.d}${S.ex?' · 예시 금액입니다':''}</p>`;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+};
+const field=(id,l,u,val,mode)=>`<label for="${id}">${l}<span class="f"><input id="${id}" inputmode="decimal" autocomplete="off" value="${val}"><i>${u}</i></span></label>`;
+const drawRates=()=>{$('rates').innerHTML=field('base','기준금리','%','')+RF[S.k].map(f=>field(f[0],f[1],f[2],'')).join('');
+  $('rates').querySelectorAll('input').forEach(e=>e.value=S.r[e.id])};
+const draw=()=>{
+  sync();$('case').innerHTML=CARDS.map((c,i)=>`<option value="${i}">${title(i)}</option>`).join('');
+  $('kind').value=S.k;$('case').value=S.c;
+  $('in').innerHTML=CARDS[S.c].f.map(f=>field(f[0],f[1],'만원','')).join('')+(S.k==='house'&&S.c===0?'<label for="reg">전세가율 지역<select id="reg"></select></label>'+(S.reg===OWN?field('own','전세가율','%',''):''):'');
+  $('in').querySelectorAll('input').forEach(e=>e.value=e.id==='own'?S.own:comma(S.v[S.k][e.id]));
+  if($('reg')){$('reg').append(...Object.entries(D.jeonse.ratio).map(([n,v])=>new Option(`${n} ${v}%`,n)),new Option(OWN,OWN));$('reg').value=S.reg}
+  drawRates();show()};
+$('kind').onchange=e=>{S.k=e.target.value;drop();draw()};
+$('case').onchange=e=>{S.c=+e.target.value;drop();draw()};
+$('in').addEventListener('change',e=>{if(e.target.id==='reg'){S.reg=e.target.value;draw();$('own')?.focus()}});
+$('in').addEventListener('input',e=>{const t=e.target;if(t.id==='reg')return;if(t.id==='own'){S.own=t.value.replace(/[^\d.]/g,'');return show()}
+  const after=t.value.slice(t.selectionStart).replace(/,/g,'').length;
+  t.value=comma(t.value);let p=t.value.length,n=after;while(n>0&&p>0){p--;if(t.value[p]!==',')n--}t.setSelectionRange(p,p);
+  S.v[S.k][t.id]=t.value.replace(/,/g,'');S.ex=false;show()});
+$('in').addEventListener('focusin',e=>e.target.select?.());
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'){const a=[...$('in').querySelectorAll('input')];(a[a.indexOf(e.target)+1]||a[0]).focus()}});
+$('rates').addEventListener('input',e=>{S.r[e.target.id]=num(e.target.value);if(e.target.id==='base')S.auto=false;show()});
+$('auto').onclick=()=>{S.auto=true;S.r={...FIX,base:D.base.rate};if(S.reg===OWN)S.reg='전국';draw()};
+let undo=null;
+const drop=()=>{undo=null;$('clear').textContent='지우기'};
+$('clear').onclick=()=>{if(undo){S.v[S.k]=undo.v;S.ex=undo.ex;undo=null}
+  else{undo={v:{...S.v[S.k]},ex:S.ex};CARDS[S.c].f.forEach(f=>delete S.v[S.k][f[0]])}
+  draw();$('clear').textContent=undo?'지우기 취소':'지우기'};
+$('in').addEventListener('input',drop);
+$('copy').onclick=async()=>{const o=out(),v=S.v[S.k];
+  const t=[`[${S.k==='house'?'주택':'상가'} 전월세 전환] 전환율 ${pct(o.rate)} (기준금리 ${S.r.base}%)`,...[CARDS[S.c]].map(c=>{const x=o.rows[S.c];return `${title(S.c)}\n${c.f.map(f=>f[1]+' '+won(num(v[f[0]])*1e4)).join(', ')}\n${x.e||x.m.map(m=>'→ '+m[0]+' '+won(m[1])).join('\n')}`})].join('\n');
+  let ok=true;try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
+  $('msg').textContent=ok?'복사했습니다.':'복사하지 못했습니다.';setTimeout(()=>$('msg').textContent='',2500)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+if(DATA_URL)fetch(DATA_URL,{cache:'no-cache'}).then(r=>r.json()).then(d=>{if(!okData(d))throw 0;D=d;net='완료';
+  try{localStorage.setItem(DKEY,JSON.stringify(d))}catch(e){}
+  if($('in').contains(document.activeElement)){sync();drawRates();show()}else draw()}).catch(()=>{net='접속하지 못해 저장된 값 사용';show()});
+if(hot?.ready)hot.ready(d=>{load(d);draw()});else draw();
+}
+</script></body></html>
