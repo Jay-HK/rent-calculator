@@ -63,7 +63,8 @@ def fetch_jeonse(key, today):
             ratio = {}
             for r in d["SttsApiTblData"][1]["row"]:
                 name, v = r.get("CLS_FULLNM") or r["CLS_NM"], r["DTA_VAL"]
-                if ">" in name or v is None:  # 권역·시군구는 제외
+                # 권역·시군구와 "5대광역시", "8개도" 같은 묶음은 제외
+                if ">" in name or name[0].isdigit() or v is None:
                     continue
                 if not 10 < float(v) < 120:
                     raise RuntimeError(f"전세가율 값이 범위를 벗어남: {name} {v}")
