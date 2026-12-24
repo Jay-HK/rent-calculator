@@ -54,8 +54,8 @@ label:has(:disabled){color:var(--sub)}
 .unit button::after{content:"";position:absolute;inset:-7px 0}
 .unit button[aria-pressed=true]{background:var(--brand);color:#fff;font-weight:600}
 .unit button:focus-visible{outline-offset:-3px}.unit button[aria-pressed=true]:focus-visible{outline-color:#fff}
-#iu{border-top:1px solid var(--line);padding-block:10px 8px;margin-top:18px}
-#out{position:relative}#ou{position:absolute;top:var(--pad);right:var(--pad)}#out.e #ou{display:none}
+#iu{border-top:1px solid var(--line);padding-block:10px 16px;margin-top:10px}
+#ou{margin:-10px 0 8px}#out.e #ou{display:none}
 .won{grid-column:2;min-height:20px;margin-top:2px;padding-right:14px;text-align:right;font-size:14px;line-height:20px;color:var(--sub)}
 .frac{display:inline-grid;vertical-align:middle;text-align:center;line-height:1.35;margin-inline:2px}
 .frac span:last-child{border-top:1.5px solid;}
@@ -64,7 +64,7 @@ label:has(:disabled){color:var(--sub)}
 #out.e{background:none;color:inherit;border:1px solid var(--line)}
 #res{flex:1}
 #res p{margin:0 0 20px;font-size:15px;color:var(--paper-sub)}
-#res .k{line-height:28px}#res p span{display:block;line-height:1.55}
+#res p span{display:block;line-height:1.55}
 #res strong{display:block;font-size:26px;font-weight:700;line-height:1.25;letter-spacing:-.02em;color:var(--paper)}
 #res strong small{font-size:16px;font-weight:600;margin-left:3px;letter-spacing:0}
 #res .k strong{font-size:clamp(38px,10vw,48px);line-height:1.15;color:var(--num)}
