@@ -17,7 +17,7 @@ KST = timezone(timedelta(hours=9))
 RONE = "https://www.reb.or.kr/r-one/openapi/"
 # 전국주택가격동향조사 > 월간동향 > 유형별 "평균 매매가격 대비 전세가격" 통계표
 TABLES = {"아파트": "A_2024_00072", "연립다세대": "A_2024_00107",
-          "단독주택": "A_2024_00140", "주택종합": "A_2024_00037"}
+          "단독주택": "A_2024_00140"}
 
 
 def get_json(url, tries=4):
