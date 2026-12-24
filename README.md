@@ -17,6 +17,14 @@
 
 수집에 실패하면 기존 값을 유지하고 Actions에 실패로 표시됩니다.
 
+## 안드로이드 앱
+
+`android/`는 `전월세계산기.html`을 그대로 담은 앱입니다. 화면과 계산식은 HTML에서만 고치고, 새 앱을 만들 때 `android/app/build.gradle`의 `versionCode`와 `versionName`을 올립니다.
+
+- 빌드: `cd android && ./gradlew :app:assembleRelease` (안드로이드 SDK 필요)
+- 정식 서명: 서명 키와 `signing.properties`를 `android/`에 두고 빌드합니다. 두 파일은 저장소에 올리지 않습니다. 같은 키로 서명해야 설치된 앱을 업데이트할 수 있습니다.
+- 시험: 앱이나 HTML이 바뀌면 GitHub Actions가 안드로이드 10·14·16·17 가상 기기에서 `android/test/smoke.mjs`를 실행합니다.
+
 ## 화면 문구를 바꿀 때
 
 글꼴은 화면에 쓰인 글자만 추려 HTML 안에 넣었습니다. 새 글자를 쓰면 `scripts/embed_font.py`를 다시 실행하세요. 글꼴은 Pretendard(SIL Open Font License 1.1)입니다.

@@ -45,7 +45,8 @@ public final class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(statusBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0));
-        root.addView(content, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+        root.addView(content, area);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int left, top, right, bottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -62,8 +63,8 @@ public final class MainActivity extends Activity {
                 bottom = insets.getSystemWindowInsetBottom();
             }
             statusBar.getLayoutParams().height = top;
-            statusBar.requestLayout();
-            view.setPadding(left, 0, right, bottom);
+            area.setMargins(left, 0, right, bottom);
+            view.requestLayout();
             return insets;
         });
         setContentView(root);
