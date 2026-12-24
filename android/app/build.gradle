@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+// 서명 정보는 저장소에 올리지 않는다. android/signing.properties 파일이 있을 때만 정식 서명한다.
+def signing = new Properties()
+def signingFile = rootProject.file('signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = 'io.github.jayhk.rentcalculator'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.jayhk.rentcalculator'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0'
+    }
+    signingConfigs {
+        if (!signing.isEmpty()) {
+            release {
+                storeFile = rootProject.file(signing.getProperty('storeFile'))
+                storePassword = signing.getProperty('storePassword')
+                keyAlias = signing.getProperty('keyAlias')
+                keyPassword = signing.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint {
+        warningsAsErrors = true
+        // 새 버전이 나왔다는 알림만으로 빌드가 깨지지 않게 한다
+        disable 'AndroidGradlePluginVersion', 'GradleDependency', 'OldTargetApi'
+    }
+}
+
+/** 윈도우와 함께 쓰는 계산기 HTML을 그대로 앱에 넣는다. 화면과 계산식은 그 파일 하나에서만 고친다. */
+abstract class CopyCalculator extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getHtml()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copy() {
+        outputDir.file('index.html').get().asFile.bytes = html.get().asFile.bytes
+    }
+}
+
+def copyCalculator = tasks.register('copyCalculator', CopyCalculator) {
+    html = rootProject.file('../전월세계산기.html')
+}
+androidComponents.onVariants(androidComponents.selector().all()) {
+    it.sources.assets.addGeneratedSourceDirectory(copyCalculator) { task -> task.outputDir }
+}

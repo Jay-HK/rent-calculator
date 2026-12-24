@@ -8,6 +8,7 @@
 :root{color-scheme:light dark;--ink:light-dark(#292523,#efece8);--sub:light-dark(#69625c,#b5aea7);--line:light-dark(#dad6d0,#3d3936);--edge:#a59e95;--paper:#292523}
 /* 색감: 바탕, 대표색, 강조 숫자, 자동값 칸, 자동값 칸의 작은 글씨·선, 목록에서 고른 항목 */
 :root{--bg:light-dark(#f3f4f5,#17191c);--brand:light-dark(#2f4b73,#2a4160);--focus:light-dark(#2f4b73,#a9c1e2);--num:#2b4a78;--auto:#dbe6f2;--paper-sub:#4f5b69;--auto-line:#b0c3d8;--pick:#e4ebf4}
+@supports not (color:light-dark(#000,#fff)){:root{color-scheme:light;--ink:#292523;--sub:#69625c;--line:#dad6d0;--bg:#f3f4f5;--brand:#2f4b73;--focus:#2f4b73}} /* 구형 화면 엔진 */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Calc Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-feature-settings:"tnum";letter-spacing:-.01em;overflow-x:clip;word-break:keep-all}

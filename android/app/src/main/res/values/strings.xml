@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">전월세 계산기</string>
+    <string name="update_webview">화면을 표시하는 구성요소가 오래되어 계산기를 열 수 없습니다.\n\nPlay 스토어에서 ‘Android System WebView’와 ‘Chrome’을 업데이트한 뒤 다시 열어 주세요.</string>
+</resources>
