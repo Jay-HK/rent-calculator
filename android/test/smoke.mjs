@@ -17,8 +17,18 @@ const shot = name => writeFileSync(`${shots}/${name}.png`, execFileSync('adb', [
 const start = () => adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
 const stop = () => adb('shell', 'am', 'force-stop', PKG);
 
-/** 앱 안의 WebView에 연결해 그 안에서 코드를 실행하는 함수를 돌려준다. */
-const connect = async () => {
+/** 앱이 다시 시작되거나 화면이 다시 만들어진 이유를 찾기 위한 기기 기록 */
+const history = () => adb('logcat', '-d', '-v', 'time').split('\n').filter(l => l.includes('rentcalculator') && /relaunch|config|died|kill|force|FATAL|crash|Displayed|START u0/i.test(l)).slice(-14).join('\n    ');
+
+/** 앱 안의 WebView에 연결해 그 안에서 코드를 실행하는 함수를 돌려준다. 끊기면 기록을 남기고 다시 연결한다. */
+const connect = async (retry = 3) => {
+  try { return await open(); } catch (e) {
+    console.log(`  다시 연결 (${e.message})\n    ${history()}`);
+    if (!retry) throw e;
+    await sleep(2000); return connect(retry - 1);
+  }
+};
+const open = async () => {
   const pid = await until('앱 실행', () => adb('shell', 'pidof', PKG));
   adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
   const page = await until('화면 연결', async () => (await (await fetch('http://127.0.0.1:9222/json')).json()).find(p => p.url.includes('index.html')));
@@ -26,13 +36,20 @@ const connect = async () => {
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let id = 0; const wait = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); wait.delete(d.id); };
-  const send = (method, params) => new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({ id, method, params })); });
+  let closed = false; // 화면이 다시 만들어지면 연결이 끊긴다
+  ws.onclose = () => { closed = true; for (const ok of wait.values()) ok({ closed }); };
+  const send = (method, params) => new Promise(ok => { if (closed) return ok({ closed }); wait.set(++id, ok); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (fn, ...args) => {
-    const { result } = await send('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true });
+    const { result, closed: lost } = await send('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (lost) throw new Error('앱 화면과 연결이 끊김');
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   };
-  await until('계산기 표시', () => run(() => document.querySelectorAll('.amt').length > 0 || document.getElementById('out').className === 'e'));
+  for (let i = 0; !(await run(() => document.readyState === 'complete' && document.querySelectorAll('.amt').length > 0)); i++) {
+    if (i > 60) throw new Error('계산기가 표시되지 않음');
+    await sleep(500);
+  }
+  await sleep(1500); await run(() => 1); // 잠시 뒤에도 연결이 살아 있는지
   return { run, close: () => ws.close() };
 };
 

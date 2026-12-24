@@ -5,6 +5,9 @@ on:
     paths: ["android/**", "전월세계산기.html", ".github/workflows/android.yml"]
   workflow_dispatch:
     inputs:
+      repeat:
+        description: 한 버전만 여러 번 시험 (예 37.2)
+        default: ""
       log_screens:
         description: 화면 사진을 실행 기록에도 남기기
         type: boolean
@@ -45,11 +48,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { api: "29", expect: notice } # 화면 엔진(WebView)이 오래된 기기
-          - { api: "34", expect: webview }
-          - { api: "36", expect: webview }
-          - { api: "37.2", expect: webview }
+        # api 29는 화면 엔진(WebView)이 오래된 기기라 업데이트 안내가 나와야 한다
+        include: ${{ fromJSON(inputs.repeat && format('[{{"api":"{0}","expect":"webview","n":1}},{{"api":"{0}","expect":"webview","n":2}},{{"api":"{0}","expect":"webview","n":3}},{{"api":"{0}","expect":"webview","n":4}}]', inputs.repeat) || '[{"api":"29","expect":"notice"},{"api":"34","expect":"webview"},{"api":"36","expect":"webview"},{"api":"37.2","expect":"webview"}]') }}
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
     steps:
@@ -97,7 +97,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screens-${{ matrix.api }}
+          name: screens-${{ matrix.api }}-${{ matrix.n || 1 }}
           path: |
             screens
             emulator.log
