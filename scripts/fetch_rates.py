@@ -1,4 +1,4 @@
-"""기준금리(한국은행 ECOS)와 아파트 전세가율(한국부동산원 R-ONE)을 받아 data/rates.json에 저장한다.
+"""기준금리(한국은행 ECOS)와 주택유형별 전세가율(한국부동산원 R-ONE)을 받아 data/rates.json에 저장한다.
 
 한쪽이 실패하면 그 항목은 기존 값을 유지하고, 종료 코드 1로 실패를 알린다.
 인증키는 환경변수 ECOS_KEY, RONE_KEY로만 받으며 로그에 출력하지 않는다.
@@ -14,6 +14,10 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "rates.json"
 KST = timezone(timedelta(hours=9))
+RONE = "https://www.reb.or.kr/r-one/openapi/"
+# 전국주택가격동향조사 > 월간동향 > 유형별 "평균 매매가격 대비 전세가격" 통계표
+TABLES = {"아파트": "A_2024_00072", "연립다세대": "A_2024_00107",
+          "단독주택": "A_2024_00140", "주택종합": "A_2024_00037"}
 
 
 def get_json(url, tries=4):
@@ -50,21 +54,21 @@ def fetch_base(key, today):
     return {"rate": rate, "since": iso(since), "asof": iso(asof)}
 
 
-def fetch_jeonse(key, today):
-    """가장 최근 달의 시도별 아파트 매매가격 대비 전세가격 비율."""
+def fetch_jeonse(key, today, table):
+    """가장 최근 달의 전국·시도별 평균 매매가격 대비 전세가격 비율."""
     y, m = today.year, today.month
     for _ in range(6):
-        q = {"Type": "json", "STATBL_ID": "A_2024_00072", "DTACYCLE_CD": "MM",
+        q = {"Type": "json", "STATBL_ID": table, "DTACYCLE_CD": "MM",
              "WRTTIME_IDTFR_ID": f"{y}{m:02d}", "pIndex": 1, "pSize": 1000}
         if key != "sample":
             q["KEY"] = key
-        d = get_json("https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do?" + urllib.parse.urlencode(q))
+        d = get_json(RONE + "SttsApiTblData.do?" + urllib.parse.urlencode(q))
         if "SttsApiTblData" in d:
             ratio = {}
             for r in d["SttsApiTblData"][1]["row"]:
                 name, v = r.get("CLS_FULLNM") or r["CLS_NM"], r["DTA_VAL"]
-                # 권역·시군구와 "5대광역시", "8개도" 같은 묶음은 제외
-                if ">" in name or name[0].isdigit() or v is None:
+                # 권역·시군구와 "수도권", "5대광역시", "8개도" 같은 묶음은 제외
+                if ">" in name or name.endswith("권") or name[0].isdigit() or v is None:
                     continue
                 if not 10 < float(v) < 120:
                     raise RuntimeError(f"전세가율 값이 범위를 벗어남: {name} {v}")
@@ -79,20 +83,38 @@ def fetch_jeonse(key, today):
     raise RuntimeError("최근 6개월 전세가율 자료가 없음")
 
 
+def print_table_names(key):
+    """어떤 통계표를 쓰는지 실행 기록에 남긴다. 실패해도 수집에는 영향이 없다."""
+    try:
+        q = urllib.parse.urlencode({"KEY": key, "Type": "json", "pIndex": 1, "pSize": 1000})
+        rows = get_json(RONE + "SttsApiTbl.do?" + q, tries=2)["SttsApiTbl"][1]["row"]
+        names = {r["STATBL_ID"]: r["STATBL_NM"] for r in rows}
+        for kind, table in TABLES.items():
+            print("통계표", kind, table, names.get(table))
+    except (RuntimeError, KeyError, IndexError, TypeError) as e:
+        print("통계표 이름 확인 생략:", type(e).__name__)
+
+
 def main():
     data = json.loads(OUT.read_text(encoding="utf-8"))
     today = datetime.now(KST).date()
+    ecos, rone = (os.environ.get(k, "").strip() for k in ("ECOS_KEY", "RONE_KEY"))
+    jobs = [("기준금리", ecos, data, "base", lambda: fetch_base(ecos, today))]
+    for kind, table in TABLES.items():
+        jobs.append((f"전세가율 {kind}", rone, data["jeonse"], kind,
+                     lambda table=table: fetch_jeonse(rone, today, table)))
     failed = False
-    for name, env, fn in (("base", "ECOS_KEY", fetch_base), ("jeonse", "RONE_KEY", fetch_jeonse)):
+    for name, key, box, field, fn in jobs:
         try:
-            key = os.environ.get(env, "").strip()
             if not key:
-                raise RuntimeError(f"{env}가 등록되지 않음")
-            data[name] = fn(key, today)
-            print(name, "갱신:", json.dumps(data[name], ensure_ascii=False))
+                raise RuntimeError("인증키가 등록되지 않음")
+            box[field] = fn()
+            print(name, "갱신:", json.dumps(box[field], ensure_ascii=False))
         except (RuntimeError, KeyError, IndexError, TypeError, ValueError) as e:
             failed = True
             print(f"::error::{name} 갱신 실패, 기존 값 유지: {type(e).__name__} {e}")
+    if rone:
+        print_table_names(rone)
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 1 if failed else 0
 
