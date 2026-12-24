@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ["android/**", "전월세계산기.html", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      log_screens:
+        description: 화면 사진을 실행 기록에도 남기기
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -76,6 +81,19 @@ jobs:
       - name: 앱 시험
         timeout-minutes: 12
         run: node android/test/smoke.mjs apk/debug/app-debug.apk apk/release/app-release.apk screens ${{ matrix.expect }}
+      - name: 화면 사진을 기록에 남기기
+        if: always() && inputs.log_screens
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob('screens/*.png')):
+              im = Image.open(f).convert('RGB'); im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=72)
+              s = base64.b64encode(b.getvalue()).decode()
+              for i in range(0, len(s), 4000):
+                  print('SHOT', f.split('/')[-1][:-4], i // 4000, s[i:i + 4000])
+          PY
       - if: always()
         uses: actions/upload-artifact@v4
         with:

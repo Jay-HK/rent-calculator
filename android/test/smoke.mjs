@@ -79,8 +79,14 @@ if (expected === 'notice') {
   let app = await connect();
   const env = await app.run(() => ({ ua: navigator.userAgent.match(/Chrome\/[\d.]+/)[0], w: innerWidth, h: innerHeight, dpr: devicePixelRatio, secure: isSecureContext }));
   console.log('기기', JSON.stringify(env));
-  const net = await until('자료 받기', () => app.run(() => { const m = document.getElementById('basis').textContent.match(/자동 갱신: ([^)]*)\)/)[1]; return m !== '확인 중' && m; }));
-  check('GitHub 자료 자동 갱신', net === '완료', net);
+  const status = () => until('자료 받기', () => app.run(() => { const m = document.getElementById('basis').textContent.match(/자동 갱신: ([^)]*)\)/)[1]; return m !== '확인 중' && m; }), 90);
+  let net = await status(), tries = 1;
+  for (; net !== '완료' && tries < 4; tries++) { // 가상 기기의 인터넷이 늦게 켜질 수 있어 앱을 다시 열어 본다
+    console.log('  원인:', await app.run(url => fetch(url).then(r => 'HTTP ' + r.status, e => e.message), 'https://raw.githubusercontent.com/Jay-HK/rent-calculator/main/data/rates.json'),
+      '| 기기 연결:', adb('shell', 'dumpsys connectivity | grep -m1 -oE "(NOT_)?VALIDATED" ; ping -c1 -W3 raw.githubusercontent.com 2>&1 | head -2 || true').replace(/\s+/g, ' '));
+    app.close(); stop(); await sleep(8000); start(); app = await connect(); net = await status();
+  }
+  check('GitHub 자료 자동 갱신', net === '완료', `${net} (${tries}번째 실행)`);
   await sleep(1000); shot('1-light');
   check('처음 결과', await app.run(() => document.querySelector('.amt strong').textContent) === '278,571천원' || net !== '완료', await app.run(() => document.getElementById('res').innerText.replace(/\s+/g, ' ')));
   const bad = await app.run(verify, 600);
@@ -119,13 +125,14 @@ if (expected === 'notice') {
   // 인터넷이 없을 때
   adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); await sleep(3000);
   start(); app = await connect();
-  const off = await until('끊김 확인', () => app.run(() => { const m = document.getElementById('basis').textContent.match(/자동 갱신: ([^)]*)\)/)[1]; return m !== '확인 중' && m; }), 90);
+  const off = await status();
   check('인터넷이 없어도 저장된 값으로 계산', off.startsWith('접속하지 못해') && await app.run(() => document.querySelectorAll('.amt').length > 0), off);
   adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); app.close();
 }
 
 // 실제로 배포할 압축 버전도 열리는지
-adb('install', '-r', release);
+adb('uninstall', PKG); // 시험용과 서명이 달라 덮어쓸 수 없다
+adb('install', release);
 start();
 check('배포용 앱 실행', await visible(expected === 'notice' ? 'Android System WebView' : '환산보증금'));
 shot('5-release');
