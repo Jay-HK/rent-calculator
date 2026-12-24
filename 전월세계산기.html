@@ -64,7 +64,7 @@ label:has(:disabled){color:var(--sub)}
 #out.e{background:none;color:inherit;border:1px solid var(--line)}
 #res{flex:1}
 #res p{margin:0 0 20px;font-size:15px;color:var(--paper-sub)}
-#res p span{display:block;line-height:1.55}
+.amt{display:grid;width:fit-content;max-width:100%;justify-items:end}#res strong,#res p span{text-align:right}
 #res strong{display:block;font-size:26px;font-weight:700;line-height:1.25;letter-spacing:-.02em;color:var(--paper)}
 #res strong small{font-size:16px;font-weight:600;margin-left:3px;letter-spacing:0}
 #res .k strong{font-size:clamp(38px,10vw,48px);line-height:1.15;color:var(--num)}
@@ -197,7 +197,7 @@ const show=()=>{
   $('rate').textContent=pct(x.rate).slice(0,-1);if($('ratio'))$('ratio').textContent=ratioText();
   $('base').parentNode.classList.toggle('auto',S.auto);
   $('out').className=x.e?'e':'';$('ex').hidden=!S.ex||!!x.e;
-  $('res').innerHTML=x.e?`<p>${x.e}</p>`:x.m.map((m,n)=>{const t=text(at(m[1],m[2]),m[2]);return `<p class="${n?'':'k'}${!n&&t.length>10?' long':''}">${m[0]}<strong>${t}<small>${S.ou}</small></strong><span>${won(m[1])}</span></p>`}).join('')+`<dl>${x.d.map(d=>`<dt>${d[0]}</dt><dd>${d[1]}</dd>`).join('')}</dl>`;
+  $('res').innerHTML=x.e?`<p>${x.e}</p>`:x.m.map((m,n)=>{const t=text(at(m[1],m[2]),m[2]);return `<p class="${n?'':'k'}${!n&&t.length>10?' long':''}">${m[0]}<span class="amt"><strong>${t}<small>${S.ou}</small></strong><span>${won(m[1])}</span></span></p>`}).join('')+`<dl>${x.d.map(d=>`<dt>${d[0]}</dt><dd>${d[1]}</dd>`).join('')}</dl>`;
   $('basis').replaceChildren(...basis(x.rate).flatMap(([t,v,n])=>{const a=document.createElement('dt'),b=document.createElement('dd');
     a.textContent=t;put(b,v);if(n){const c=document.createElement('small');put(c,n);b.append(c)}return [a,b]}).reduce((l,e,i)=>{
     if(i%2===0)l.push(document.createElement('div'));l.at(-1).append(e);return l},[]));
