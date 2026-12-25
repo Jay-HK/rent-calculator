@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
 import android.view.WindowInsets;
 import android.webkit.RenderProcessGoneDetail;
@@ -67,7 +68,12 @@ public final class MainActivity extends Activity {
             view.requestLayout();
             return insets;
         });
+        // 앱을 열자마자 계산기의 첫 칸이 저절로 선택되어 화면이 밀리지 않도록, 처음 초점은 바깥 틀이 갖는다.
+        root.setFocusableInTouchMode(true);
+        root.setDefaultFocusHighlightEnabled(false);
+        root.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         setContentView(root);
+        root.requestFocus();
     }
 
     @Override
