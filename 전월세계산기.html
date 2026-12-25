@@ -185,7 +185,7 @@ const out=()=>{
   const w=Calc.toRent(j,next,rate);
   return {rate,m:[['환산월세',w]],d:[diff('보증금',next,dep),diff('월세',w,rent)]}};
 // ── 계산근거: 지금 고른 경우에 해당하는 것만 [제목, 내용, 설명, [링크 글자, 주소]] ──
-const BOK=['한국은행에서 기준금리 확인','https://www.bok.or.kr/portal/singl/baseRate/list.do?menuNo=200765'];
+const BOK=['한국은행에서 기준금리 확인','https://www.bok.or.kr/portal/singl/baseRate/list.do?menuNo=200643'];
 const DEPOSIT=['기존보증금 + ',{n:'기존월세 × 12',d:'전환율'}]; // {n,d}는 분수로 표시
 const put=(el,v)=>{for(const p of[].concat(v)){if(typeof p==='string'){el.append(p);continue}
   const f=document.createElement('span');f.className='frac';for(const [tag,t]of[['span',p.n],['i',' ÷ '],['span',p.d]]){const e=document.createElement(tag);e.textContent=t;f.append(e)}el.append(f)}};
