@@ -139,7 +139,9 @@ if (expected === 'notice') {
   adb('shell', 'settings', 'put', 'system', 'user_rotation', '0'); await sleep(2000); app.close(); stop();
 
   // 어두운 화면
-  adb('shell', 'cmd', 'uimode', 'night', 'yes'); start(); app = await connect(); await sleep(1500); shot('4-dark'); await atTop(app, '어두운 화면으로 다시 열 때');
+  adb('shell', 'cmd', 'uimode', 'night', 'yes'); 
+  adb('shell', 'input', 'keyevent', '20'); // 방향키를 눌러 손가락이 아닌 키보드 조작 상태에서 연다
+  start(); app = await connect(); await sleep(1500); shot('4-dark'); await atTop(app, '어두운 화면으로 다시 열 때');
   const night = await app.run(() => ({ dark: matchMedia('(prefers-color-scheme:dark)').matches, bg: getComputedStyle(document.body).backgroundColor, ld: CSS.supports('color', 'light-dark(#000,#fff)') }));
   check('어두운 화면', night.dark && night.bg === (night.ld ? 'rgb(23, 25, 28)' : 'rgb(243, 244, 245)'), JSON.stringify(night));
   adb('shell', 'cmd', 'uimode', 'night', 'no'); app.close(); stop();

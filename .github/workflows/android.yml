@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.repeat }}
   cancel-in-progress: true
 env:
   LC_ALL: C.UTF-8 # 한글 파일 이름을 읽는 데 필요하다
