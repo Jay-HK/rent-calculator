@@ -146,6 +146,16 @@ if (expected === 'notice') {
   check('어두운 화면', night.dark && night.bg === (night.ld ? 'rgb(23, 25, 28)' : 'rgb(243, 244, 245)'), JSON.stringify(night));
   adb('shell', 'cmd', 'uimode', 'night', 'no'); app.close(); stop();
 
+  // 여러 번 열어도 첫 칸이 저절로 선택되어 화면이 밀리지 않는지
+  const moved = [];
+  for (let i = 0; i < 10; i++) {
+    adb('shell', 'input', 'keyevent', '20'); start(); app = await connect();
+    const v = await app.run(() => Math.round(scrollY) + ':' + document.activeElement.tagName);
+    if (v !== '0:BODY') moved.push(v);
+    app.close(); stop();
+  }
+  check('키보드 조작 상태에서 10번 열기', moved.length === 0, moved.length ? `${moved.length}번 밀림 ${moved}` : '모두 맨 위');
+
   // 인터넷이 없을 때
   adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); await sleep(3000);
   start(); app = await connect();
