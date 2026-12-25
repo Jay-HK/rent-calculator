@@ -8,6 +8,9 @@ on:
       repeat:
         description: 한 버전만 여러 번 시험 (예 37.2)
         default: ""
+      urls:
+        description: 함께 확인할 주소 (빈칸으로 구분)
+        default: ""
       log_screens:
         description: 화면 사진을 실행 기록에도 남기기
         type: boolean
@@ -39,20 +42,28 @@ jobs:
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintRelease --console=plain
       - name: 계산근거의 링크가 열리는지 확인 # 공식 사이트 사정으로 실패할 수 있어 빌드를 막지는 않는다
         continue-on-error: true
+        env:
+          EXTRA: ${{ inputs.urls }}
         run: |
           python3 - <<'PY'
-          import json, re, subprocess, sys
+          import json, os, re, subprocess, sys
           html = open('전월세계산기.html', encoding='utf-8').read()
+          data = json.load(open('data/rates.json'))
           bok = re.search(r"const BOK=\['[^']+','([^']+)'\]", html)[1]
           reb = re.search(r"`(https://www\.reb\.or\.kr[^`$]+)\$", html)[1]
-          urls = [bok] + [f"{reb}{t['table']}.do" for t in json.load(open('data/rates.json'))['jeonse'].values()]
+          y, m, d = data['base']['since'].split('-') if data['base']['since'] else ('', '', '')
+          # 주소와 함께, 그 페이지에 있어야 할 내용
+          links = [(u, ['기준금리', str(data['base']['rate'])]) for u in [bok, *os.environ['EXTRA'].split()]]
+          links += [(f"{reb}{t['table']}.do", ['평균 매매가격 대비 전세가격']) for t in data['jeonse'].values()]
           bad = 0
-          for u in urls:
+          for u, need in links:
               r = subprocess.run(['curl', '-sSL', '-m', '40', '--retry', '2', '-w', '\n%{http_code}', u], capture_output=True, text=True, errors='replace')
-              code = r.stdout.rsplit('\n', 1)[-1]
-              names = [' '.join(x.split()) for x in re.findall(r'<title>(.*?)</title>|((?:\(월\) )?평균 매매가격 대비 전세가격_[^<"\']{2,12})', r.stdout, re.S) for x in x if x.strip()]
-              ok = code == '200'; bad += not ok
-              print('LINK', '열림' if ok else '실패', code, u, list(dict.fromkeys(names))[:3], r.stderr.strip()[:120])
+              page, _, code = r.stdout.rpartition('\n')
+              text = ' '.join(re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', page, flags=re.S).split())
+              title = ' '.join((re.search(r'<title>(.*?)</title>', page, re.S) or ['', ''])[1].split())
+              ok = code == '200' and all(n in page for n in need); bad += not ok
+              at = text.find(m.lstrip('0') + '월 ' + d + '일') if y else -1
+              print('LINK', '정상' if ok else '확인 필요', code, u, '| 제목:', title[:70], '| 내용:', text[max(0, at - 90):at + 40] if at > 0 else '', r.stderr.strip()[:100])
           sys.exit(bad > 0)
           PY
       - uses: actions/upload-artifact@v4
