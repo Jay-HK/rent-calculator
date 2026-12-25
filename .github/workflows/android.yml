@@ -37,6 +37,24 @@ jobs:
       - name: 빌드와 검사
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintRelease --console=plain
+      - name: 계산근거의 링크가 열리는지 확인 # 공식 사이트 사정으로 실패할 수 있어 빌드를 막지는 않는다
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json, re, subprocess, sys
+          html = open('전월세계산기.html', encoding='utf-8').read()
+          bok = re.search(r"const BOK=\['[^']+','([^']+)'\]", html)[1]
+          reb = re.search(r"`(https://www\.reb\.or\.kr[^`$]+)\$", html)[1]
+          urls = [bok] + [f"{reb}{t['table']}.do" for t in json.load(open('data/rates.json'))['jeonse'].values()]
+          bad = 0
+          for u in urls:
+              r = subprocess.run(['curl', '-sSL', '-m', '40', '--retry', '2', '-w', '\n%{http_code}', u], capture_output=True, text=True, errors='replace')
+              code = r.stdout.rsplit('\n', 1)[-1]
+              names = [' '.join(x.split()) for x in re.findall(r'<title>(.*?)</title>|((?:\(월\) )?평균 매매가격 대비 전세가격_[^<"\']{2,12})', r.stdout, re.S) for x in x if x.strip()]
+              ok = code == '200'; bad += not ok
+              print('LINK', '열림' if ok else '실패', code, u, list(dict.fromkeys(names))[:3], r.stderr.strip()[:120])
+          sys.exit(bad > 0)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: apk

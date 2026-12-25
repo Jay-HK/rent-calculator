@@ -81,6 +81,13 @@ const verify = count => {
   return bad;
 };
 
+/** 실제 손가락처럼 화면의 해당 위치를 누른다 */
+const tap = async (app, selector) => {
+  const spot = await app.run(q => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: (r.x + r.width / 2) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio }; }, selector);
+  const bar = Number(adb('shell', 'dumpsys', 'window').match(/ITYPE_STATUS_BAR.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]|type=statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]/)?.slice(1).find(Boolean) ?? 0);
+  adb('shell', 'input', 'tap', String(Math.round(spot.x)), String(Math.round(spot.y + bar)));
+};
+
 /** 새로 연 화면이 맨 위에서 시작하는지. 아니면 원인을 알 수 있게 상태를 함께 남긴다 */
 const atTop = async (app, when) => {
   const v = await app.run(() => ({ y: Math.round(scrollY), focus: document.activeElement.id || document.activeElement.tagName, w: innerWidth, h: innerHeight }));
@@ -117,6 +124,7 @@ if (expected === 'notice') {
   check('처음 결과', await app.run(() => document.querySelector('.amt strong').textContent) === '278,571천원' || net !== '완료', await app.run(() => document.getElementById('res').innerText.replace(/\s+/g, ' ')));
   const bad = await app.run(verify, 600);
   check('무작위 계산 600회', bad.length === 0, bad.length ? JSON.stringify(bad.slice(0, 3)) : '모두 일치');
+  check('조 단위 읽기', await app.run(() => { const $ = i => document.getElementById(i), old = $('kind').value; $('kind').value = 'house'; $('kind').dispatchEvent(new Event('change', { bubbles: true })); const e = document.querySelector('#in input'); e.value = '1234567890'; e.dispatchEvent(new Event('input', { bubbles: true })); const t = document.querySelector('.won').textContent; $('kind').value = old; $('kind').dispatchEvent(new Event('change', { bubbles: true })); return t; }) === '1조 2,345억 6,789만원');
   check('가로로 넘치지 않음', await app.run(() => document.documentElement.scrollWidth <= innerWidth));
   check('색이 정상으로 표시됨', await app.run(() => getComputedStyle(document.querySelector('header')).backgroundColor) === 'rgb(47, 75, 115)', await app.run(() => getComputedStyle(document.querySelector('header')).backgroundColor));
   check('결과 복사', await app.run(async () => { const $ = i => document.getElementById(i); $('copy').click(); await new Promise(r => setTimeout(r, 300)); return $('msg').textContent; }) === '복사했습니다.');
@@ -127,14 +135,20 @@ if (expected === 'notice') {
   check('앱을 껐다 켜도 입력 유지', await app.run(() => document.getElementById('a1').value + ' ' + document.getElementById('reg').value) === '123,456 서울', await app.run(() => document.getElementById('a1').value + ' ' + document.getElementById('reg').value));
 
   // 실제 손가락 입력과 키보드
-  const spot = await app.run(() => { const e = document.getElementById('a2'); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: (r.x + r.width / 2) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio }; });
-  const top = Number(adb('shell', 'dumpsys', 'window').match(/ITYPE_STATUS_BAR.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]|type=statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]/)?.slice(1).find(Boolean) ?? 0);
-  adb('shell', 'input', 'tap', String(Math.round(spot.x)), String(Math.round(spot.y + top)));
+  await tap(app, '#a2');
   await sleep(2000);
   adb('shell', 'input', 'text', '1500'); await sleep(1500); shot('2-keyboard');
   check('화면을 눌러 숫자 입력', await app.run(() => document.activeElement.id + ' ' + document.getElementById('a2').value) === 'a2 1,500', await app.run(() => document.activeElement.id + ' ' + document.getElementById('a2').value));
   check('입력칸이 키보드에 가리지 않음', await app.run(() => { const r = document.getElementById('a2').getBoundingClientRect(); return r.top >= 0 && r.bottom <= visualViewport.height; }));
   adb('shell', 'input', 'keyevent', '4'); await sleep(1000);
+
+  // 계산근거의 링크는 휴대폰의 브라우저로 열리고, 앱은 그대로 남아 있어야 한다
+  for (const [name, host] of [['기준금리', 'www.bok.or.kr'], ['전세가율', 'www.reb.or.kr']]) {
+    adb('logcat', '-c'); await tap(app, `#basis a[href*="${host}"]`); await sleep(3000);
+    const log = adb('logcat', '-d', '-s', 'ActivityTaskManager:I').split('\n').find(l => l.includes('android.intent.action.VIEW') && l.includes(host)) ?? '';
+    start(); await sleep(1500);
+    check(`${name} 링크를 누르면 브라우저로 열림`, log !== '' && await app.run(() => document.getElementById('a2').value) === '1,500', log.match(/dat=\S+/)?.[0] ?? '열린 기록 없음');
+  }
 
   // 화면 돌리기
   adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');

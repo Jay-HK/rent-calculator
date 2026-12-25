@@ -2,6 +2,8 @@ package io.github.jayhk.rentcalculator;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.Insets;
@@ -20,6 +22,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -104,7 +107,7 @@ public final class MainActivity extends Activity {
         return text;
     }
 
-    @SuppressLint("SetJavaScriptEnabled") // 앱에 들어 있는 파일만 실행하고 다른 주소로는 이동하지 않는다
+    @SuppressLint("SetJavaScriptEnabled") // 앱에 들어 있는 파일만 실행하고, 앱 안에서는 다른 주소로 이동하지 않는다
     private View calculator() {
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -124,6 +127,14 @@ public final class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // 계산근거의 링크를 누르면 휴대폰의 브라우저로 연다. 앱 화면은 계산기를 벗어나지 않는다
+                if (request.hasGesture() && "https".equals(request.getUrl().getScheme())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(MainActivity.this, R.string.no_browser, Toast.LENGTH_LONG).show();
+                    }
+                }
                 return true;
             }
 

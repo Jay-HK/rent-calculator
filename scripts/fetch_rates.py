@@ -77,7 +77,7 @@ def fetch_jeonse(key, today, table):
                 ratio[name] = round(float(v), 2)
             if "전국" not in ratio or len(ratio) < 10:
                 raise RuntimeError(f"전세가율 지역 수가 부족함: {len(ratio)}")
-            return {"month": f"{y}-{m:02d}", "ratio": ratio}
+            return {"month": f"{y}-{m:02d}", "table": table, "ratio": ratio}
         code = d.get("RESULT", {}).get("CODE")
         if code != "INFO-200":  # INFO-200: 아직 발표되지 않은 달
             raise RuntimeError(f"부동산원 응답 오류 {code}")
