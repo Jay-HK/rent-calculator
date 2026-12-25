@@ -78,6 +78,12 @@ const verify = count => {
   return bad;
 };
 
+/** 새로 연 화면이 맨 위에서 시작하는지. 아니면 원인을 알 수 있게 상태를 함께 남긴다 */
+const atTop = async (app, when) => {
+  const v = await app.run(() => ({ y: Math.round(scrollY), focus: document.activeElement.id || document.activeElement.tagName, w: innerWidth, h: innerHeight }));
+  check(`맨 위부터 보임 (${when})`, v.y === 0, JSON.stringify(v));
+};
+
 mkdirSync(shots, { recursive: true });
 adb('install', '-r', '-g', apk);
 adb('shell', 'pm', 'clear', PKG);
@@ -103,7 +109,7 @@ if (expected === 'notice') {
     app.close(); stop(); await sleep(8000); start(); app = await connect(); net = await status();
   }
   check('GitHub 자료 자동 갱신', net === '완료', `${net} (${tries}번째 실행)`);
-  await sleep(1000); shot('1-light');
+  await sleep(1000); shot('1-light'); await atTop(app, '처음 열 때');
   check('처음 결과', await app.run(() => document.querySelector('.amt strong').textContent) === '278,571천원' || net !== '완료', await app.run(() => document.getElementById('res').innerText.replace(/\s+/g, ' ')));
   const bad = await app.run(verify, 600);
   check('무작위 계산 600회', bad.length === 0, bad.length ? JSON.stringify(bad.slice(0, 3)) : '모두 일치');
@@ -133,7 +139,7 @@ if (expected === 'notice') {
   adb('shell', 'settings', 'put', 'system', 'user_rotation', '0'); await sleep(2000); app.close(); stop();
 
   // 어두운 화면
-  adb('shell', 'cmd', 'uimode', 'night', 'yes'); start(); app = await connect(); await sleep(1500); shot('4-dark');
+  adb('shell', 'cmd', 'uimode', 'night', 'yes'); start(); app = await connect(); await sleep(1500); shot('4-dark'); await atTop(app, '어두운 화면으로 다시 열 때');
   const night = await app.run(() => ({ dark: matchMedia('(prefers-color-scheme:dark)').matches, bg: getComputedStyle(document.body).backgroundColor, ld: CSS.supports('color', 'light-dark(#000,#fff)') }));
   check('어두운 화면', night.dark && night.bg === (night.ld ? 'rgb(23, 25, 28)' : 'rgb(243, 244, 245)'), JSON.stringify(night));
   adb('shell', 'cmd', 'uimode', 'night', 'no'); app.close(); stop();
@@ -141,7 +147,7 @@ if (expected === 'notice') {
   // 인터넷이 없을 때
   adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); await sleep(3000);
   start(); app = await connect();
-  const off = await status();
+  const off = await status(); await atTop(app, '인터넷 없이 다시 열 때');
   check('인터넷이 없어도 저장된 값으로 계산', off.startsWith('접속하지 못해') && await app.run(() => document.querySelectorAll('.amt').length > 0), off);
   adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); app.close();
 }
