@@ -15,6 +15,7 @@ let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? '통과' : '실패'}  ${name}${info === '' ? '' : ' → ' + info}`); };
 const shot = name => writeFileSync(`${shots}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
 const start = () => adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
+const running = () => { try { return adb('shell', 'pidof', PKG) !== ''; } catch { return false; } };
 const stop = () => adb('shell', 'am', 'force-stop', PKG);
 
 /** 앱이 다시 시작되거나 화면이 다시 만들어진 이유를 찾기 위한 기기 기록 */
@@ -25,7 +26,9 @@ const connect = async (retry = 3) => {
   try { return await open(); } catch (e) {
     console.log(`  다시 연결 (${e.message})\n    ${history()}`);
     if (!retry) throw e;
-    await sleep(2000); return connect(retry - 1);
+    await sleep(5000);
+    if (!running()) start(); // 가상 기기의 시스템이나 구글 서비스가 재시작되면 앱도 함께 종료된다
+    return connect(retry - 1);
   }
 };
 const open = async () => {
@@ -91,6 +94,7 @@ adb('logcat', '-c');
 start();
 /** 화면에 나온 글자에 해당 문구가 있는지 (내부 연결 없이 확인) */
 const visible = text => until(`"${text}" 표시`, () => {
+  if (!running()) start();
   adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
   return adb('shell', 'cat', '/sdcard/ui.xml').includes(text);
 }, 40).catch(() => false);
@@ -139,8 +143,7 @@ if (expected === 'notice') {
   adb('shell', 'settings', 'put', 'system', 'user_rotation', '0'); await sleep(2000); app.close(); stop();
 
   // 어두운 화면
-  adb('shell', 'cmd', 'uimode', 'night', 'yes'); 
-  adb('shell', 'input', 'keyevent', '20'); // 방향키를 눌러 손가락이 아닌 키보드 조작 상태에서 연다
+  adb('shell', 'cmd', 'uimode', 'night', 'yes'); await sleep(2000);  adb('shell', 'input', 'keyevent', '20'); // 방향키를 눌러 손가락이 아닌 키보드 조작 상태에서 연다
   start(); app = await connect(); await sleep(1500); shot('4-dark'); await atTop(app, '어두운 화면으로 다시 열 때');
   const night = await app.run(() => ({ dark: matchMedia('(prefers-color-scheme:dark)').matches, bg: getComputedStyle(document.body).backgroundColor, ld: CSS.supports('color', 'light-dark(#000,#fff)') }));
   check('어두운 화면', night.dark && night.bg === (night.ld ? 'rgb(23, 25, 28)' : 'rgb(243, 244, 245)'), JSON.stringify(night));
