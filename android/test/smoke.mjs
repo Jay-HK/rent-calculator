@@ -144,9 +144,16 @@ if (expected === 'notice') {
 
   // 계산근거의 링크는 휴대폰의 브라우저로 열리고, 앱은 그대로 남아 있어야 한다
   for (const [name, host] of [['기준금리', 'www.bok.or.kr'], ['전세가율', 'www.reb.or.kr']]) {
-    adb('logcat', '-c'); await tap(app, `#basis a[href*="${host}"]`); await sleep(3000);
-    const log = adb('logcat', '-d', '-s', 'ActivityTaskManager:I').split('\n').find(l => l.includes('android.intent.action.VIEW') && l.includes(host)) ?? '';
-    start(); await sleep(1500);
+    let log = '';
+    for (let n = 1; n <= 3 && !log; n++) {
+      adb('logcat', '-c');
+      await app.run(() => { window.hit = '누름 없음'; addEventListener('click', e => { window.hit = `${e.target.tagName} ${e.target.textContent.slice(0, 12)}`; }, { capture: true, once: true }); });
+      const keyboard = adb('shell', 'dumpsys input_method | grep -o "mInputShown=[a-z]*" | head -1 || true');
+      await tap(app, `#basis a[href*="${host}"]`); await sleep(3000);
+      log = adb('logcat', '-d').split('\n').find(l => l.includes('START u0') && l.includes('action.VIEW') && l.includes(host)) ?? '';
+      if (!log) console.log(`  ${n}번째: 화면이 받은 것 = ${await app.run(() => window.hit)}, 키보드 ${keyboard}, 맨 앞 앱 = ${adb('shell', 'dumpsys activity activities | grep -m1 -oE "topResumedActivity=.*" || true').slice(0, 110)}`);
+      start(); await sleep(1500);
+    }
     check(`${name} 링크를 누르면 브라우저로 열림`, log !== '' && await app.run(() => document.getElementById('a2').value) === '1,500', log.match(/dat=\S+/)?.[0] ?? '열린 기록 없음');
   }
 
