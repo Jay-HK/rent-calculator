@@ -56,7 +56,7 @@ const open = async () => {
   return { run, close: () => ws.close() };
 };
 
-/** 화면을 조작해 무작위 금액을 계산하고, 오차 없는 정수 계산과 비교한다. */
+/** 화면을 조작해 무작위 금액을 계산하고(세 번에 한 번은 임대료 인상률 적용), 오차 없는 정수 계산과 비교한다. */
 const verify = count => {
   const $ = i => document.getElementById(i), bad = [];
   let r = 20261224; const rnd = n => (r = (r * 1103515245 + 12345) % 2147483648, Math.floor(r / 65536) % n);
@@ -64,20 +64,23 @@ const verify = count => {
   const type = (id, won) => { const e = $(id), t = String(Number(won) / 1000); e.value = t; e.setSelectionRange(t.length, t.length); e.dispatchEvent(new Event('input', { bubbles: true })); };
   const half = (n, d) => (2n * n + d) / (2n * d);
   const base = BigInt(Math.round(Number($('base').value) * 100)); // 0.01% 단위
+  const raise = up => { const c = $('up-on'); if (c.checked !== up > 0n) c.click(); if (up) { $('up').value = String(up); $('up').dispatchEvent(new Event('input', { bubbles: true })); } };
   for (let i = 0; i < count; i++) {
-    const house = i % 2 === 0, m = 'abc'[i % 3];
+    const house = i % 2 === 0, m = 'abc'[i % 3], up = i % 9 < 3 ? BigInt(1 + rnd(12)) : 0n, G = 100n + up; // 임대료 전체를 G/100배
+    raise(up);
     pick('kind', house ? 'house' : 'shop'); pick('from', m === 'b' ? '전세' : '월세'); pick('to', m === 'a' ? '전세' : '월세');
     // 전환율 = R / 100000 (소수 없이)
     const h = base + 200n < 1000n ? base + 200n : 1000n, s = base * 45n < 12000n ? base * 45n : 12000n, R = house ? h * 10n : s, Q = 100000n;
     const x = BigInt(1 + rnd(900)) * 1000000n, y = BigInt(1 + rnd(400)) * 10000n, z = BigInt(rnd(900)) * 1000000n; // 원
     let n, d;
-    if (m === 'a') { type('a1', x); type('a2', y); n = x * R + y * 12n * Q; d = R; }
-    if (m === 'b') { const v = z < x ? z : x; type('b1', x); type('b2', v); n = (x - v) * R; d = 12n * Q; }
-    if (m === 'c') { const v = z < x ? z : x; type('c1', x); type('c2', y); type('c3', v); n = (x - v) * R + y * 12n * Q; d = 12n * Q; }
+    if (m === 'a') { type('a1', x); type('a2', y); n = (x * R + y * 12n * Q) * G; d = R * 100n; }
+    if (m === 'b') { const v = z < x ? z : x; type('b1', x); type('b2', v); n = (x * G - v * 100n) * R; d = 12n * Q * 100n; }
+    if (m === 'c') { const v = z < x ? z : x; type('c1', x); type('c2', y); type('c3', v); n = (x * R + y * 12n * Q) * G - v * R * 100n; d = 12n * Q * 100n; }
     const want = Number(half(n, d * 1000n));
     const got = document.querySelector('.amt strong')?.textContent.replace(/[,천원]/g, '');
-    if (Number(got) !== want) bad.push([house, m, got, want]);
+    if (Number(got) !== want) bad.push([house, m, Number(up), got, want]);
   }
+  raise(0n);
   return bad;
 };
 
@@ -131,8 +134,19 @@ if (expected === 'notice') {
 
   // 앱을 완전히 껐다 켜도 입력이 남는지
   await app.run(() => { const $ = i => document.getElementById(i), set = (e, v, t) => { e.value = v; e.dispatchEvent(new Event(t, { bubbles: true })); }; set($('kind'), 'house', 'change'); set($('from'), '월세', 'change'); set($('to'), '전세', 'change'); set($('reg'), '서울', 'change'); set($('a1'), '123456', 'input'); });
+  // 임대료 인상률: 실제 손가락으로 켜고, 칸을 눌러 새 숫자를 넣는다
+  const raised = () => app.run(() => [document.getElementById('up-on').checked, document.getElementById('up').value, document.querySelector('#res p').firstChild.textContent].join(' '));
+  await tap(app, '#raise label'); await sleep(1000);
+  check('눌러서 임대료 인상률 켜기', await raised() === 'true 5 환산보증금 (임대료 5% 인상)', await raised());
+  await tap(app, '#up'); await sleep(2000); adb('shell', 'input', 'text', '3'); await sleep(1500); shot('6-raise');
+  check('인상률을 눌러 3으로 바꾸기', await raised() === 'true 3 환산보증금 (임대료 3% 인상)', await raised());
+  adb('shell', 'input', 'keyevent', '4'); await sleep(1000);
   await sleep(1500); app.close(); stop(); start(); app = await connect();
   check('앱을 껐다 켜도 입력 유지', await app.run(() => document.getElementById('a1').value + ' ' + document.getElementById('reg').value) === '123,456 서울', await app.run(() => document.getElementById('a1').value + ' ' + document.getElementById('reg').value));
+
+  check('껐다 켜도 임대료 인상률 유지', (await raised()).startsWith('true 3 '), await raised());
+  await tap(app, '#raise label'); await sleep(1000);
+  check('눌러서 임대료 인상률 끄기', await raised() === 'false 3 환산보증금 (전세)', await raised());
 
   // 실제 손가락 입력과 키보드
   await tap(app, '#a2');
