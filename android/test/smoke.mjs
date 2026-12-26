@@ -22,14 +22,24 @@ const stop = () => adb('shell', 'am', 'force-stop', PKG);
 const history = () => adb('logcat', '-d', '-v', 'time').split('\n').filter(l => l.includes('rentcalculator') && /relaunch|config|died|kill|force|FATAL|crash|Displayed|START u0/i.test(l)).slice(-14).join('\n    ');
 
 /** 앱 안의 WebView에 연결해 그 안에서 코드를 실행하는 함수를 돌려준다. 끊기면 기록을 남기고 다시 연결한다. */
-const connect = async (retry = 3) => {
-  try { return await open(); } catch (e) {
-    console.log(`  다시 연결 (${e.message})\n    ${history()}`);
-    if (!retry) throw e;
-    await sleep(5000);
-    if (!running()) start(); // 가상 기기의 시스템이나 구글 서비스가 재시작되면 앱도 함께 종료된다
-    return connect(retry - 1);
-  }
+const LOST = '앱 화면과 연결이 끊김';
+const connect = async () => {
+  let now, left = 3;
+  const again = async work => {
+    for (;;) {
+      try { now ??= await open(); return await work(); } catch (e) {
+        if (now && e.message !== LOST) throw e;
+        const log = history(); now = null;
+        console.log(`  다시 연결 (${e.message})\n    ${log}`);
+        if (/FATAL|crash|Force finishing/i.test(log)) check('앱이 스스로 멈추지 않음', false);
+        if (!left--) throw e;
+        await sleep(5000);
+        if (!running()) start(); // 가상 기기의 시스템이나 구글 서비스가 재시작되면 앱도 함께 종료된다
+      }
+    }
+  };
+  await again(() => {});
+  return { run: (fn, ...args) => again(() => now.run(fn, ...args)), close: () => now?.close() };
 };
 const open = async () => {
   const pid = await until('앱 실행', () => adb('shell', 'pidof', PKG));
@@ -44,7 +54,7 @@ const open = async () => {
   const send = (method, params) => new Promise(ok => { if (closed) return ok({ closed }); wait.set(++id, ok); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (fn, ...args) => {
     const { result, closed: lost } = await send('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true });
-    if (lost) throw new Error('앱 화면과 연결이 끊김');
+    if (lost) throw new Error(LOST);
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   };
@@ -84,6 +94,13 @@ const verify = count => {
   return bad;
 };
 
+/** 누름이 앱에 오지 않았을 때, 그 순간 화면 위에 있던 창과 시스템의 입력 기록 */
+const blocked = () => {
+  shot('blocked');
+  const win = adb('shell', 'dumpsys window windows || true').split(/(?=Window #\d+)/).filter(w => /isVisible=true|isOnScreen=true/.test(w)).map(w => w.match(/Window\{\S+ \S+ ([^}]+)\}/)?.[1]).filter(Boolean);
+  return ['보이는 창: ' + win.join(', '), ...adb('logcat', '-d', '-v', 'time').split('\n').filter(l => /InputDispatcher|Clipboard|obscur|untrusted|ANR in/i.test(l)).slice(-10)].join('\n    ');
+};
+
 /** 실제 손가락처럼 화면의 해당 위치를 누른다. 앱 화면이 시작하는 높이는 기기 기록의 상태 표시줄 값이 틀릴 때가 있어 직접 읽는다 */
 let top = null;
 const tap = async (app, selector) => {
@@ -96,7 +113,7 @@ const tap = async (app, selector) => {
   adb('shell', 'input', 'tap', String(Math.round(spot.x * spot.dpr)), String(Math.round(spot.y * spot.dpr + top)));
   await sleep(500);
   const at = await app.run(() => window.touched);
-  if (!at || Math.abs(at[0] - spot.x) > 3 || Math.abs(at[1] - spot.y) > 3) console.log(`  누른 자리가 어긋남 ${selector}: 목표 ${Math.round(spot.x)},${Math.round(spot.y)} 실제 ${at} (앱 화면 시작 ${top})`);
+  if (!at || Math.abs(at[0] - spot.x) > 3 || Math.abs(at[1] - spot.y) > 3) console.log(`  누른 자리가 어긋남 ${selector}: 목표 ${Math.round(spot.x)},${Math.round(spot.y)} 실제 ${at} (앱 화면 시작 ${top})\n    ${blocked()}`);
 };
 
 /** 새로 연 화면이 맨 위에서 시작하는지. 아니면 원인을 알 수 있게 상태를 함께 남긴다 */
