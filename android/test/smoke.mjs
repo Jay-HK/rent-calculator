@@ -80,15 +80,23 @@ const verify = count => {
     const got = document.querySelector('.amt strong')?.textContent.replace(/[,천원]/g, '');
     if (Number(got) !== want) bad.push([house, m, Number(up), got, want]);
   }
-  raise(0n);
+  raise(5n); raise(0n); // 다음 시험을 위해 처음 값으로 되돌린다
   return bad;
 };
 
-/** 실제 손가락처럼 화면의 해당 위치를 누른다 */
+/** 실제 손가락처럼 화면의 해당 위치를 누른다. 앱 화면이 시작하는 높이는 기기 기록의 상태 표시줄 값이 틀릴 때가 있어 직접 읽는다 */
+let top = null;
 const tap = async (app, selector) => {
-  const spot = await app.run(q => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: (r.x + r.width / 2) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio }; }, selector);
-  const bar = Number(adb('shell', 'dumpsys', 'window').match(/ITYPE_STATUS_BAR.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]|type=statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]/)?.slice(1).find(Boolean) ?? 0);
-  adb('shell', 'input', 'tap', String(Math.round(spot.x)), String(Math.round(spot.y + bar)));
+  top ??= await until('앱 화면 위치', () => { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); return adb('shell', 'cat', '/sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*bounds="\[\d+,(\d+)\]/); }).then(m => Number(m[1]));
+  const spot = await app.run(q => {
+    const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect();
+    window.touched = null; addEventListener('pointerdown', t => { window.touched = [Math.round(t.clientX), Math.round(t.clientY)]; }, { capture: true, once: true });
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, dpr: devicePixelRatio };
+  }, selector);
+  adb('shell', 'input', 'tap', String(Math.round(spot.x * spot.dpr)), String(Math.round(spot.y * spot.dpr + top)));
+  await sleep(500);
+  const at = await app.run(() => window.touched);
+  if (!at || Math.abs(at[0] - spot.x) > 3 || Math.abs(at[1] - spot.y) > 3) console.log(`  누른 자리가 어긋남 ${selector}: 목표 ${Math.round(spot.x)},${Math.round(spot.y)} 실제 ${at} (앱 화면 시작 ${top})`);
 };
 
 /** 새로 연 화면이 맨 위에서 시작하는지. 아니면 원인을 알 수 있게 상태를 함께 남긴다 */
@@ -115,26 +123,6 @@ if (expected === 'notice') {
   let app = await connect();
   const env = await app.run(() => ({ ua: navigator.userAgent.match(/Chrome\/[\d.]+/)[0], w: innerWidth, h: innerHeight, dpr: devicePixelRatio, secure: isSecureContext }));
   console.log('기기', JSON.stringify(env));
-
-  // 진단: 스크롤 직후 누르기와 잠시 기다렸다 누르기를 비교한다
-  await sleep(4000);
-  const bar = Number(adb('shell', 'dumpsys', 'window').match(/type=statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]|ITYPE_STATUS_BAR.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]/)?.slice(1).find(Boolean) ?? 0);
-  await app.run(() => { window.hits = []; for (const t of ['pointerdown', 'click']) addEventListener(t, e => window.hits.push(`${t}:${e.target.tagName}#${e.target.id || e.target.textContent.slice(0, 8).trim()} y${Math.round(e.clientY)} s${Math.round(scrollY)}`), true); });
-  const sum = {};
-  for (let i = 0; i < 24; i++) {
-    const wait = [0, 700][i % 2], q = ['#raise label', '#up-on'][Math.floor(i / 2) % 2];
-    await app.run(() => { scrollTo(0, 0); document.activeElement.blur(); }); await sleep(900);
-    const old = await app.run(() => { window.hits = []; return document.getElementById('up-on').checked; });
-    const spot = await app.run(q => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: (r.x + r.width / 2) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio, css: Math.round(r.y + r.height / 2), s: Math.round(scrollY) }; }, q);
-    await sleep(wait);
-    adb('shell', 'input', 'tap', String(Math.round(spot.x)), String(Math.round(spot.y + bar)));
-    await sleep(1200);
-    const now = await app.run(() => [document.getElementById('up-on').checked, window.hits.join(' | '), Math.round(scrollY)]);
-    const ok = now[0] !== old; sum[wait] = (sum[wait] || 0) + (ok ? 1 : 0);
-    console.log(`통과  진단 ${i} 대기${wait} ${q} ${ok ? '눌림' : '안 눌림'} 목표 y${spot.css} s${spot.s} 막대${bar} → ${now[1]} 지금 s${now[2]}`);
-  }
-  console.log('통과  진단 요약(12번 중 눌린 횟수) ' + JSON.stringify(sum));
-  process.exit(0);
   const status = () => until('자료 받기', () => app.run(() => { const m = document.getElementById('basis').textContent.match(/자동 갱신: ([^)]*)\)/)[1]; return m !== '확인 중' && m; }), 90);
   let net = await status(), tries = 1;
   for (; net !== '완료' && tries < 4; tries++) { // 가상 기기의 인터넷이 늦게 켜질 수 있어 앱을 다시 열어 본다
