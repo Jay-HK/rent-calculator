@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 계산기 HTML의 brand, bg, ink와 같은 색 -->
+<resources>
+    <color name="brand">#2F4B73</color>
+    <color name="page">#F3F4F5</color>
+    <color name="ink">#292523</color>
+</resources>

@@ -1,0 +1,132 @@
+name: 안드로이드 앱 빌드와 시험
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "전월세계산기.html", ".github/workflows/android.yml"]
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 한 버전만 여러 번 시험 (예 37.2)
+        default: ""
+      urls:
+        description: 함께 확인할 주소 (빈칸으로 구분)
+        default: ""
+      log_screens:
+        description: 화면 사진을 실행 기록에도 남기기
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.repeat }}
+  cancel-in-progress: true
+env:
+  LC_ALL: C.UTF-8 # 한글 파일 이름을 읽는 데 필요하다
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: 시험용 서명 준비 # 정식 서명 키는 저장소에 두지 않는다
+        working-directory: android
+        run: |
+          keytool -genkeypair -keystore test.jks -storepass testonly -alias test -keyalg RSA -keysize 2048 -validity 30 -dname CN=test
+          printf 'storeFile=test.jks\nstorePassword=testonly\nkeyAlias=test\nkeyPassword=testonly\n' > signing.properties
+      - name: 빌드와 검사
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintRelease --console=plain
+      - name: 계산근거의 링크가 열리는지 확인 # 공식 사이트 사정으로 실패할 수 있어 빌드를 막지는 않는다
+        continue-on-error: true
+        env:
+          EXTRA: ${{ inputs.urls }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          html = open('전월세계산기.html', encoding='utf-8').read()
+          data = json.load(open('data/rates.json'))
+          bok = re.search(r"const BOK=\['[^']+','([^']+)'\]", html)[1]
+          reb = re.search(r"`(https://www\.reb\.or\.kr[^`$]+)\$", html)[1]
+          y, m, d = data['base']['since'].split('-') if data['base']['since'] else ('', '', '')
+          # 주소와 함께, 그 페이지에 있어야 할 내용
+          links = [(u, ['기준금리', str(data['base']['rate'])]) for u in [bok, *os.environ['EXTRA'].split()]]
+          links += [(f"{reb}{t['table']}.do", ['평균 매매가격 대비 전세가격']) for t in data['jeonse'].values()]
+          bad = 0
+          for u, need in links:
+              r = subprocess.run(['curl', '-sSL', '-m', '40', '--retry', '2', '-w', '\n%{http_code}', u], capture_output=True, text=True, errors='replace')
+              page, _, code = r.stdout.rpartition('\n')
+              text = ' '.join(re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', page, flags=re.S).split())
+              title = ' '.join((re.search(r'<title>(.*?)</title>', page, re.S) or ['', ''])[1].split())
+              ok = code == '200' and all(n in page for n in need); bad += not ok
+              at = text.find(m.lstrip('0') + '월 ' + d + '일') if y else -1
+              print('LINK', '정상' if ok else '확인 필요', code, u, '| 제목:', title[:70], '| 내용:', text[max(0, at - 90):at + 40] if at > 0 else '', r.stderr.strip()[:100])
+          sys.exit(bad > 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/**/*.apk
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # api 29는 화면 엔진(WebView)이 오래된 기기라 업데이트 안내가 나와야 한다
+        include: ${{ fromJSON(inputs.repeat && format('[{{"api":"{0}","expect":"webview","n":1}},{{"api":"{0}","expect":"webview","n":2}},{{"api":"{0}","expect":"webview","n":3}},{{"api":"{0}","expect":"webview","n":4}}]', inputs.repeat) || '[{"api":"29","expect":"notice"},{"api":"34","expect":"webview"},{"api":"36","expect":"webview"},{"api":"37.2","expect":"webview"}]') }}
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: 가상 기기 켜기
+        timeout-minutes: 15
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes 2>/dev/null | "$SDK/sdkmanager" --licenses > /dev/null || true
+          "$SDK/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6 --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          timeout 600 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          "$ADB" shell input keyevent 82
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do "$ADB" shell settings put global "$s" 0; done
+          "$ADB" shell dumpsys webviewupdate | grep -i 'current webview' || true
+      - name: 앱 시험
+        timeout-minutes: 12
+        run: node android/test/smoke.mjs apk/debug/app-debug.apk apk/release/app-release.apk screens ${{ matrix.expect }}
+      - name: 화면 사진을 기록에 남기기
+        if: always() && inputs.log_screens
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob('screens/*.png')):
+              im = Image.open(f).convert('RGB'); im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=72)
+              s = base64.b64encode(b.getvalue()).decode()
+              for i in range(0, len(s), 4000):
+                  print('SHOT', f.split('/')[-1][:-4], i // 4000, s[i:i + 4000])
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.api }}-${{ matrix.n || 1 }}
+          path: |
+            screens
+            emulator.log
